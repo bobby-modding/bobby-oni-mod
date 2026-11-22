@@ -109,13 +109,6 @@ namespace BobbyModding.MaterialSearchOverlay {
                     public static LocString LOCATION_CELL_ROW = "X {0} Y {1}";
 
                     /// <summary>
-                    /// The scroll position on a section header. 100% is the top and also what
-                    /// a section that fits in its pane reports, since there is nothing to
-                    /// scroll there.
-                    /// </summary>
-                    public static LocString LOCATION_SCROLL_PERCENT = "{0}%";
-
-                    /// <summary>
                     /// Last row of a list that hit the build cap, so a huge vein never looks
                     /// complete when it is not. {0} is how many entries are not shown.
                     /// </summary>
@@ -166,6 +159,7 @@ namespace BobbyModding.MaterialSearchOverlay {
                     public static LocString COUNT_PLANT = "{0} plants";
                     public static LocString COUNT_SEED = "{0} seeds";
                     public static LocString COUNT_INDUSTRIAL = "{0} industrial products";
+                    public static LocString COUNT_BUILDING = "{0} buildings";
                     public static LocString COUNT_ARTIFACT = "{0} artifacts";
 
                     /// <summary>Short kind names, shown on the dropdown row badge.</summary>
@@ -181,6 +175,7 @@ namespace BobbyModding.MaterialSearchOverlay {
                         public static LocString PLANT = "Plant";
                         public static LocString SEED = "Seed";
                         public static LocString INDUSTRIAL = "Industrial";
+                        public static LocString BUILDING = "Building";
                         public static LocString ARTIFACT = "Artifact";
                     }
 

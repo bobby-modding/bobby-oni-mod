@@ -41,11 +41,15 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// <summary>
         /// The kind a prefab tag was matched as, or null if the tag was not matched. Ordered
         /// most specific first: a fertilizer is both a food and an industrial product, and
-        /// reporting it as food is the more useful answer.
+        /// reporting it as food is the more useful answer. Buildings are checked first: one
+        /// matched by its own name should read as that building even when its prefab also
+        /// carries a category tag of its own.
         /// </summary>
         internal TargetKind? PrefabKind(Tag prefabTag) {
             if (prefabTag == null || !prefabTag.IsValid)
                 return null;
+            if (HasPrefab(TargetKind.Building, prefabTag))
+                return TargetKind.Building;
             if (HasPrefab(TargetKind.Equipment, prefabTag))
                 return TargetKind.Equipment;
             if (HasPrefab(TargetKind.Artifact, prefabTag))

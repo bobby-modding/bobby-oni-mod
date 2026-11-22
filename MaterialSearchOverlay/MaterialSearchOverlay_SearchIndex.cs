@@ -20,6 +20,8 @@ namespace BobbyModding.MaterialSearchOverlay {
         Plant,
         Seed,
         Industrial,
+        /// <summary>A placed building, matched by the name the build menu shows for it.</summary>
+        Building,
         Artifact
     }
 
@@ -138,6 +140,7 @@ namespace BobbyModding.MaterialSearchOverlay {
                 { TargetKind.Plant, new Color(0.44f, 0.76f, 0.47f) },
                 { TargetKind.Seed, new Color(0.72f, 0.80f, 0.40f) },
                 { TargetKind.Industrial, new Color(0.64f, 0.68f, 0.74f) },
+                { TargetKind.Building, new Color(0.78f, 0.66f, 0.52f) },
                 { TargetKind.Artifact, new Color(0.90f, 0.55f, 0.85f) }
             };
 
@@ -165,13 +168,15 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// The kinds that are filtered through the active save's DLC set, and so can differ
         /// between two saves played in the same session. Everything else is global to the
         /// process and stays put across save changes. Kept in step with which builder adds
-        /// which kind: <see cref="BuildPrefabs"/> and <see cref="BuildBoosters"/> and
-        /// <see cref="BuildFoods"/> only ever add these, and <see cref="Build"/> never does.
+        /// which kind: <see cref="BuildPrefabs"/>, <see cref="BuildBuildings"/>,
+        /// <see cref="BuildBoosters"/> and <see cref="BuildFoods"/> only ever add these, and
+        /// <see cref="Build"/> never does.
         /// </summary>
         private static readonly TargetKind[] WORLD_KINDS = {
             TargetKind.Equipment,
             TargetKind.Artifact,
             TargetKind.Industrial,
+            TargetKind.Building,
             TargetKind.Plant,
             TargetKind.Seed,
             TargetKind.Booster,
@@ -292,6 +297,7 @@ namespace BobbyModding.MaterialSearchOverlay {
             }
             var start = Time.realtimeSinceStartup;
             BuildPrefabs();
+            BuildBuildings();
             BuildBoosters();
             BuildFoods();
             // Parenthesised for the same reason as the BuildPrefabs log below.
@@ -417,6 +423,64 @@ namespace BobbyModding.MaterialSearchOverlay {
             var entry = Add(kind, displayName, prefabTag.ToString());
             if (entry != null)
                 entry.Tag = prefabTag;
+        }
+
+        /// <summary>
+        /// Indexes every building the game allows, so a building can be found by what it is
+        /// rather than only by the material it happens to be made of.
+        /// <para>
+        /// Reads the building definitions rather than the prefab registry: the definitions
+        /// are exactly the buildings the build menu offers, they carry the name that menu
+        /// shows, and their prefab id is what a placed building reports as its own tag. Modded
+        /// buildings register a definition too, so they come along. Tiles are buildings as
+        /// well and are indexed the same way, under the one name the game gives them.
+        /// </para>
+        /// </summary>
+        private static void BuildBuildings() {
+            var defs = Assets.BuildingDefs;
+            if (defs == null)
+                return;
+            int scanned = 0, deprecated = 0, dlcBlocked = 0, badTag = 0, noName = 0;
+            int added = 0;
+            for (int i = 0; i < defs.Count; i++) {
+                var def = defs[i];
+                if (def == null)
+                    continue;
+                scanned++;
+                if (def.Deprecated) {
+                    deprecated++;
+                    continue;
+                }
+                // A definition for content this save does not have could only ever produce a
+                // dropdown row that finds nothing, so it is filtered the same way the prefab
+                // kinds are.
+                if (!Game.IsCorrectDlcActiveForCurrentSave(def)) {
+                    dlcBlocked++;
+                    continue;
+                }
+                var tag = def.Tag;
+                if (tag == null || !tag.IsValid)
+                    tag = TagManager.Create(def.PrefabID);
+                if (tag == null || !tag.IsValid) {
+                    badTag++;
+                    continue;
+                }
+                var name = SearchEntry.Clean(def.Name);
+                if (string.IsNullOrEmpty(name)) {
+                    noName++;
+                    continue;
+                }
+                // Deduplicated on the prefab tag: several definitions can share one display
+                // name, and one placed building is one row whatever its definition says.
+                var entry = Add(TargetKind.Building, name, tag.ToString());
+                if (entry != null) {
+                    entry.Tag = tag;
+                    added++;
+                }
+            }
+            Log.Debug(("BuildBuildings: defs={0}, deprecated={1}, dlcBlocked={2}, " +
+                "badTag={3}, noName={4}, added={5}").F(scanned, deprecated, dlcBlocked,
+                    badTag, noName, added));
         }
 
         private static void BuildFoods() {

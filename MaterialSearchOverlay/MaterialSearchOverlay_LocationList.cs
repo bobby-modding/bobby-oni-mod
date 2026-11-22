@@ -41,8 +41,13 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// <summary>Width of the triangle and check box controls.</summary>
         private const float CONTROL_WIDTH = 16.0f;
 
-        /// <summary>Width of the scroll percentage on a section header.</summary>
-        private const float PERCENT_WIDTH = 36.0f;
+        /// <summary>
+        /// Width of the strip every row keeps clear at its right edge, wide enough for the
+        /// section's own scrollbar. PLib draws that bar over the pane's right edge instead of
+        /// shrinking the viewport for it, so without the strip it would sit on top of the
+        /// last value column.
+        /// </summary>
+        private const float SCROLLBAR_STRIP_WIDTH = 20.0f;
 
         /// <summary>Breathing room between a value column and the column before it.</summary>
         private const float NUMBER_GAP = 4.0f;
@@ -82,6 +87,13 @@ namespace BobbyModding.MaterialSearchOverlay {
 
         private static readonly Color LABEL_COLOR = new Color(0.92f, 0.92f, 0.92f);
 
+        /// <summary>
+        /// A value column that is also a button, while the pointer is over it. White rather
+        /// than an accent colour: the cue is "this brightened", not "this is a different
+        /// kind of number".
+        /// </summary>
+        private static readonly Color NUMBER_HOVER_COLOR = Color.white;
+
         private static readonly Color CONTROL_COLOR = new Color(0.86f, 0.86f, 0.86f, 0.95f);
 
         private static readonly Color DIM_COLOR = new Color(1f, 1f, 1f, 0.45f);
@@ -111,9 +123,22 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// <summary>Groups the player has folded away. Groups start expanded.</summary>
         private static readonly HashSet<string> collapsedGroups = new HashSet<string>();
 
-        /// <summary>Sections the player has folded away. Sections start expanded.</summary>
+        /// <summary>
+        /// Sections currently folded away. A fresh list starts with every section folded, so
+        /// the player opens the sections they care about instead of scrolling past the ones
+        /// they do not; the search itself is still visible on the map either way.
+        /// </summary>
         private static readonly HashSet<MatchLocationSource> collapsedSections =
-            new HashSet<MatchLocationSource>();
+            new HashSet<MatchLocationSource>(
+                (MatchLocationSource[]) System.Enum.GetValues(typeof(MatchLocationSource)));
+
+        /// <summary>Folds every section, which is where every fresh list starts.</summary>
+        private static void CollapseAllSections() {
+            collapsedSections.Clear();
+            foreach (MatchLocationSource source in
+                    System.Enum.GetValues(typeof(MatchLocationSource)))
+                collapsedSections.Add(source);
+        }
 
         /// <summary>Check boxes currently on screen, so a tick can repaint without a rebuild.</summary>
         private static readonly List<CheckWidget> checkWidgets = new List<CheckWidget>();
@@ -216,7 +241,7 @@ namespace BobbyModding.MaterialSearchOverlay {
             AreaDragBar.SetVisible(false);
             expandedAreas.Clear();
             collapsedGroups.Clear();
-            collapsedSections.Clear();
+            CollapseAllSections();
             scrollOffsets.Clear();
             selected.Clear();
             leaves.Clear();
@@ -269,7 +294,7 @@ namespace BobbyModding.MaterialSearchOverlay {
             selected.Clear();
             expandedAreas.Clear();
             collapsedGroups.Clear();
-            collapsedSections.Clear();
+            CollapseAllSections();
             scrollOffsets.Clear();
             views.Clear();
             checkWidgets.Clear();
@@ -340,7 +365,6 @@ namespace BobbyModding.MaterialSearchOverlay {
                     scroll.verticalNormalizedPosition = Mathf.Clamp01(
                         scroll.verticalNormalizedPosition);
                 }
-                UpdatePercent(view);
             }
         }
 
@@ -421,10 +445,13 @@ namespace BobbyModding.MaterialSearchOverlay {
                 () => section.Mass);
             AddCountColumn(header, HEADER_HEIGHT, HEADER_COLOR,
                 () => section.SelectedCount, () => section.ItemCount);
-            // Left in place even for a folded section, and simply left blank: the label is
-            // what keeps this header's numbers above the rows' numbers instead of a scroll
-            // percentage's width to their right.
-            var percent = AddPercentLabel(header, HEADER_HEIGHT);
+            // The same empty strip the body rows end with, so this header's numbers sit
+            // directly above theirs. It also keeps the section's scrollbar clear of the last
+            // column, since PLib draws the bar over the pane's right edge.
+            AddTailSpacer(header, HEADER_HEIGHT);
+            // The whole bar folds the section, not only the little triangle: the header has
+            // no cell to pan to, so anywhere on it is a fold control.
+            AddRowClick(header, () => ToggleSection(section.Source));
             if (collapsed)
                 return;
             // The rows scroll together, so the pane measures its content and clips it.
@@ -462,8 +489,7 @@ namespace BobbyModding.MaterialSearchOverlay {
             var scroll = pane.GetComponent<ScrollRect>();
             var view = new SectionView {
                 Source = section.Source,
-                Scroll = scroll,
-                Percent = percent
+                Scroll = scroll
             };
             views.Add(view);
             int added = 0;
@@ -473,9 +499,6 @@ namespace BobbyModding.MaterialSearchOverlay {
                 (ROW_HEIGHT + 1f);
             paneLayout.minHeight = body;
             paneLayout.preferredHeight = body;
-            if (scroll != null)
-                scroll.onValueChanged.AddListener(_ => UpdatePercent(view));
-            UpdatePercent(view);
         }
 
         private static void BuildSectionRows(LocationSection section, Transform parent,
@@ -546,7 +569,8 @@ namespace BobbyModding.MaterialSearchOverlay {
 
         /// <summary>
         /// One area: its bounding box, mass and tile count, a toggle that unfolds its tiles,
-        /// and a tri-state check box for the whole area. Clicking the row pans to it.
+        /// and a tri-state check box for the whole area. The bar pans to the area; its two
+        /// value columns fold it instead, so one row offers both without a modifier.
         /// </summary>
         private static void AddAreaRow(MatchLocation location, Transform parent,
                 ref int added) {
@@ -558,10 +582,15 @@ namespace BobbyModding.MaterialSearchOverlay {
             string text = string.Format(MSearch.LOCATION_AREA_BOUNDS, location.MinX,
                 location.MaxX, location.MinY, location.MaxY);
             AddLabel(row, text, 11, LABEL_COLOR, 1, ROW_HEIGHT);
+            // The values are the row's toggle: clicking the numbers unfolds the area, while
+            // the bar around them still pans. The label takes the click, so both actions
+            // exist on one row without a modifier.
             AddMassColumn(row, ROW_HEIGHT, LABEL_COLOR,
-                () => location.SelectedMass, () => location.Mass);
+                () => location.SelectedMass, () => location.Mass,
+                () => ToggleArea(location));
             AddCountColumn(row, ROW_HEIGHT, LABEL_COLOR,
-                () => location.CellOnCount, () => location.TileCount);
+                () => location.CellOnCount, () => location.TileCount,
+                () => ToggleArea(location));
             AddTailSpacer(row, ROW_HEIGHT);
             AddClick(row, location.Cell);
             added++;
@@ -610,9 +639,9 @@ namespace BobbyModding.MaterialSearchOverlay {
                 group.Items.Count);
             AddLabel(row, text, 12, LABEL_COLOR, 1, ROW_HEIGHT);
             AddMassColumn(row, ROW_HEIGHT, LABEL_COLOR, () => group.SelectedMass,
-                () => group.Mass);
+                () => group.Mass, () => ToggleGroup(group.Key));
             AddCountColumn(row, ROW_HEIGHT, LABEL_COLOR, () => group.SelectedCount,
-                () => group.Items.Count);
+                () => group.Items.Count, () => ToggleGroup(group.Key));
             AddTailSpacer(row, ROW_HEIGHT);
             if (group.Items.Count > 0)
                 AddClick(row, group.Items[0].Cell);
@@ -1259,21 +1288,6 @@ namespace BobbyModding.MaterialSearchOverlay {
             return label;
         }
 
-        private static TextMeshProUGUI AddPercentLabel(GameObject row, float height) {
-            var obj = new GameObject("ScrollPercent");
-            obj.transform.SetParent(row.transform, false);
-            var label = obj.AddComponent<TextMeshProUGUI>();
-            label.fontSize = 10;
-            label.color = DIM_COLOR;
-            label.alignment = TextAlignmentOptions.Right;
-            label.raycastTarget = false;
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            var element = obj.AddComponent<LayoutElement>();
-            element.preferredWidth = PERCENT_WIDTH;
-            element.minHeight = height - 2;
-            return label;
-        }
-
         private static void AddControlSpacer(GameObject row, float height) {
             var obj = new GameObject("Spacer");
             obj.transform.SetParent(row.transform, false);
@@ -1283,16 +1297,15 @@ namespace BobbyModding.MaterialSearchOverlay {
         }
 
         /// <summary>
-        /// The empty strip a body row keeps at its far right, the width of the section
-        /// header's scroll percentage. Without it the values in a body row would run one
-        /// percentage wider than the header's values, and the section's own scrollbar would
-        /// sit on top of the last column instead of in the strip beside it.
+        /// The empty strip a row keeps at its far right, wide enough for the section's
+        /// scrollbar. Every row of a section ends with it, the header included, so all the
+        /// value columns line up and none of them runs under the bar.
         /// </summary>
         private static void AddTailSpacer(GameObject row, float height) {
             var obj = new GameObject("Tail");
             obj.transform.SetParent(row.transform, false);
             var element = obj.AddComponent<LayoutElement>();
-            element.preferredWidth = PERCENT_WIDTH;
+            element.preferredWidth = SCROLLBAR_STRIP_WIDTH;
             element.preferredHeight = height;
         }
 
@@ -1303,18 +1316,20 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// value for an item or one tile.
         /// </summary>
         private static void AddMassColumn(GameObject row, float height, Color color,
-                Func<float> selectedMass, Func<float> totalMass) {
+                Func<float> selectedMass, Func<float> totalMass,
+                System.Action onClick = null) {
             AddNumberColumn(row, true, height, color,
                 () => MassPair(selectedMass(), totalMass()),
-                () => MassPair(totalMass(), totalMass()));
+                () => MassPair(totalMass(), totalMass()), onClick);
         }
 
         /// <summary>A count column: "selected / total" tiles or items.</summary>
         private static void AddCountColumn(GameObject row, float height, Color color,
-                Func<int> selectedCount, Func<int> totalCount) {
+                Func<int> selectedCount, Func<int> totalCount,
+                System.Action onClick = null) {
             AddNumberColumn(row, false, height, color,
                 () => CountPair(selectedCount(), totalCount()),
-                () => CountPair(totalCount(), totalCount()));
+                () => CountPair(totalCount(), totalCount()), onClick);
         }
 
         /// <summary>
@@ -1326,15 +1341,22 @@ namespace BobbyModding.MaterialSearchOverlay {
             AddNumberColumn(row, massColumn, height, color, text, text);
         }
 
+        /// <summary>
+        /// One value column. When <paramref name="onClick"/> is given the column is also a
+        /// button: the label takes the mouse and stops the click there, so the rest of the
+        /// row keeps its own click, and the label brightens on hover to say so. Columns
+        /// without a handler stay transparent, and their clicks fall through to the row.
+        /// </summary>
         private static void AddNumberColumn(GameObject row, bool massColumn, float height,
-                Color color, Func<string> text, Func<string> widest) {
+                Color color, Func<string> text, Func<string> widest,
+                System.Action onClick = null) {
             var obj = new GameObject(massColumn ? "Mass" : "Count");
             obj.transform.SetParent(row.transform, false);
             var label = obj.AddComponent<TextMeshProUGUI>();
             label.fontSize = 10;
             label.color = color;
             label.alignment = TextAlignmentOptions.Right;
-            label.raycastTarget = false;
+            label.raycastTarget = onClick != null;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             // Sized by SizeNumberColumns once every row of the build exists; the ellipsis is
             // only a safety net for a number that somehow grew after being measured.
@@ -1350,6 +1372,14 @@ namespace BobbyModding.MaterialSearchOverlay {
             };
             widget.Refresh();
             numberWidgets.Add(widget);
+            if (onClick != null) {
+                AddButtonClick(obj, () => {
+                    Log.Debug("Row click diag: {0} column, row={1}".F(
+                        massColumn ? "mass" : "count", row.name));
+                    onClick();
+                });
+                AddHoverHighlight(obj, label, color);
+            }
         }
 
         /// <summary>
@@ -1476,6 +1506,19 @@ namespace BobbyModding.MaterialSearchOverlay {
         }
 
         /// <summary>
+        /// A click anywhere on the row runs the action. Used by rows with no cell of their
+        /// own to pan to, such as a section header, whose whole bar folds the section. The
+        /// little triangle and the check box are separate buttons on top of the bar, so
+        /// their own clicks stop there instead of reaching the bar underneath.
+        /// </summary>
+        private static void AddRowClick(GameObject row, System.Action onClick) {
+            var handler = row.GetComponent<LocationRowEvents>();
+            if (handler == null)
+                handler = row.AddComponent<LocationRowEvents>();
+            handler.OnClick = onClick;
+        }
+
+        /// <summary>
         /// A row standing for exactly one cell: the click pans and also makes the game select
         /// that cell, which opens the game's own panel for it and lets its actions work on
         /// the real cell. A row standing for an area or a group has no one thing to select,
@@ -1519,25 +1562,22 @@ namespace BobbyModding.MaterialSearchOverlay {
         }
 
         /// <summary>
-        /// Writes the section's scroll position on its header. 100% is the top, and it also
-        /// reads 100% when the whole section fits and there is nothing to scroll.
+        /// Hover cue for a value that is also a button. A component of its own rather than
+        /// part of <see cref="LocationButtonEvents"/>: claiming the hover here would take it
+        /// away from the row, and the arrow and check box want the row to keep lighting up.
         /// </summary>
-        private static void UpdatePercent(SectionView view) {
-            var label = view.Percent;
-            var scroll = view.Scroll;
-            if (label == null || scroll == null)
-                return;
-            float value = 1f;
-            var content = scroll.content;
-            var viewport = scroll.viewport;
-            if (content != null && viewport != null &&
-                    content.rect.height > viewport.rect.height + 0.5f) {
-                value = scroll.verticalNormalizedPosition;
-                if (float.IsNaN(value))
-                    value = 1f;
-            }
-            label.text = string.Format(MSearch.LOCATION_SCROLL_PERCENT,
-                Mathf.RoundToInt(Mathf.Clamp01(value) * 100f));
+        private static void AddHoverHighlight(GameObject obj, TextMeshProUGUI label,
+                Color color) {
+            var handler = obj.GetComponent<LocationHoverEvents>();
+            if (handler == null)
+                handler = obj.AddComponent<LocationHoverEvents>();
+            handler.Label = label;
+            handler.NormalColor = color;
+            handler.HoverColor = NUMBER_HOVER_COLOR;
+            // Underline rather than bold: bold would change the text's advance width and
+            // shift the column the label was measured into.
+            handler.NormalStyle = label.fontStyle;
+            handler.HoverStyle = label.fontStyle | FontStyles.Underline;
         }
 
         // ---------------------------------------------------------------- sprites
@@ -1694,8 +1734,6 @@ namespace BobbyModding.MaterialSearchOverlay {
             internal MatchLocationSource Source;
 
             internal ScrollRect Scroll;
-
-            internal TextMeshProUGUI Percent;
         }
     }
 
@@ -1741,6 +1779,45 @@ namespace BobbyModding.MaterialSearchOverlay {
         public void OnPointerClick(PointerEventData eventData) {
             if (eventData.button == PointerEventData.InputButton.Left && OnClick != null)
                 OnClick();
+        }
+    }
+
+    /// <summary>
+    /// Hover cue for a value that is also a button, such as an area row's mass and count.
+    /// <para>
+    /// Its own component rather than part of <see cref="LocationButtonEvents"/>: the event
+    /// system sends enter and exit to the closest ancestor that handles them, so claiming
+    /// them on the triangle and the check box would stop their row from lighting up. Only the
+    /// labels given a click action get this, and those already replace the row as the hover
+    /// target by being raycast targets themselves. The row still receives its own exit, so
+    /// its background drops back to normal instead of staying lit.
+    /// </para>
+    /// </summary>
+    internal sealed class LocationHoverEvents : MonoBehaviour, IPointerEnterHandler,
+            IPointerExitHandler {
+        internal TextMeshProUGUI Label;
+
+        internal Color NormalColor;
+
+        internal Color HoverColor;
+
+        internal FontStyles NormalStyle;
+
+        internal FontStyles HoverStyle;
+
+        public void OnPointerEnter(PointerEventData eventData) {
+            Apply(true);
+        }
+
+        public void OnPointerExit(PointerEventData eventData) {
+            Apply(false);
+        }
+
+        private void Apply(bool hover) {
+            if (Label == null)
+                return;
+            Label.color = hover ? HoverColor : NormalColor;
+            Label.fontStyle = hover ? HoverStyle : NormalStyle;
         }
     }
 }

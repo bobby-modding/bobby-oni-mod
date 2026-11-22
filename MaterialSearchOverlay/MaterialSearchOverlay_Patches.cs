@@ -713,6 +713,7 @@ namespace BobbyModding.MaterialSearchOverlay {
                 case TargetKind.Plant: return MSearchTypes.PLANT;
                 case TargetKind.Seed: return MSearchTypes.SEED;
                 case TargetKind.Industrial: return MSearchTypes.INDUSTRIAL;
+                case TargetKind.Building: return MSearchTypes.BUILDING;
                 default: return MSearchTypes.ARTIFACT;
                 }
             }
@@ -797,6 +798,7 @@ namespace BobbyModding.MaterialSearchOverlay {
                 AppendCount(parts, TargetKind.Critter);
                 AppendCount(parts, TargetKind.Egg);
                 AppendCount(parts, TargetKind.Equipment);
+                AppendCount(parts, TargetKind.Building);
                 AppendFoodTotals(parts);
                 AppendCount(parts, TargetKind.Plant);
                 AppendCount(parts, TargetKind.Seed);
@@ -852,6 +854,7 @@ namespace BobbyModding.MaterialSearchOverlay {
                 case TargetKind.Plant: return MSearch.COUNT_PLANT;
                 case TargetKind.Seed: return MSearch.COUNT_SEED;
                 case TargetKind.Industrial: return MSearch.COUNT_INDUSTRIAL;
+                case TargetKind.Building: return MSearch.COUNT_BUILDING;
                 default: return MSearch.COUNT_ARTIFACT;
                 }
             }
