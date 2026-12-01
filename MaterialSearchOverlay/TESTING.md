@@ -91,7 +91,7 @@ Each test uses the same pattern: **search → pick the row with the listed badge
 - [ ] **MAT-4 Expected label:** one line with four figures:
   `Natural Tile: <mass> | Debris: <mass> | Buildings: <mass> | Backwall: <mass>`
   With three spawned chunks the **Debris** figure is about **300 kg** (100 kg per chunk). Figures with no matching objects read `0 kg`.
-- [ ] **MAT-5 Hover:** hovering an ore chunk lists the ore; hovering a non-matching tile does not list ore.
+- [ ] **MAT-5 Hover:** hovering an ore chunk lists the ore, with the vanilla tooltip — the overlay neither adds nor hides anything.
 - [ ] **MAT-6 Click:** clicking an ore chunk selects it.
 - [ ] **MAT-7 Backwall (conditional):** search `Sandstone`. If the map has visible natural sandstone backwall, columns of it are tinted and **Backwall** is greater than 0 kg. Backwall covered by a solid tile is not counted. If the map has no backwall, mark `[-]`.
 - [ ] **MAT-8 Fail if:** the map is not dimmed, non-copper tiles are tinted, a mass figure is blank/negative/`NaN`, the label is missing, or clicking selects something unrelated.
@@ -206,6 +206,13 @@ Each test uses the same pattern: **search → pick the row with the listed badge
 - [ ] **EL-3 Fog of war:** while part of the map is still unexplored, search `Copper Ore` and note the mass. Hidden cells are not tinted and are not counted. Paint over a large unexplored area with the Sandbox **FOW** tool (it only reveals, it cannot re-hide), then re-select the row: the figure increases (or stays the same if nothing new was revealed).
 - [ ] **EL-4 Dimming always on:** open the overlay with an empty search box — the whole map is already dimmed grey (sprites such as buildings and duplicants still show). Searching `Copper Ore` keeps the grey backdrop with the ore tinted; searching `Hatch` leaves the grey backdrop with only the hatches lit up.
 - [ ] **EL-5 Natural colours:** `Copper Ore` is copper/orange, `Water` is blue, non-matching cells are grey.
+- [ ] **EL-6 Mesh Tile by name:** build a few **Mesh Tiles** (sandbox), then search and pin `Mesh Tile`. Expected: every Mesh Tile is tinted, the building count includes them, and an ordinary Tile next to them stays grey.
+- [ ] **EL-7 Element inside a transparent tile:** seal some water behind **Mesh Tiles** (or oxygen behind a **Gas Permeable Membrane**) and search `Water` / `Oxygen`. Expected: those tile cells are tinted too, not only the free liquid/gas around them. Searching `Sandstone` also tints Sandstone **Tiles**, because a tile's own element is what the cell holds.
+- [ ] **EL-8 Tint comes back off:** with a tinted tile search showing, clear the search box and then close the overlay. Expected: the tiles return to their normal colours both times, with no leftover tint and no flicker.
+- [ ] **EL-9 Row untick reaches the tiles:** pin `Mesh Tile`, then untick its row in the position list. Expected: the tiles stop being tinted along with everything else that row covers, and tick it again to bring the tint back.
+- [ ] **EL-10 Selection still wins:** with a tinted tile search showing, hover and then click a tinted tile. Expected: the tile shows the vanilla hover/selection shading (lighter, not the search colour) while the mouse is on it / while it is selected.
+- [ ] **EL-13 Buildings that store elements:** build a **Liquid Reservoir** next to a clean water pool and let it pump up some `Water`, then search and pin `Water`. Expected: the reservoir is lit up in water's own colour and listed under a **Contents** section, showing its stored mass and item count. The **Building** and element mass/count figures stay cell-based — stored liquid does not inflate them. Do the same for a **Lavatory** by pinning `Polluted Water`: its tank holds the polluted water (or Gunk, once it needs cleaning) it flushed, never clean `Water`, so pinning `Water` must **not** light a Lavatory up.
+- [ ] **EL-14 Empty containers stay dark:** with an empty Liquid Reservoir, or a Lavatory nobody has used yet, pin `Water`. Expected: neither is lit up and neither has a row (same rule as an empty Storage Bin) — an emptied reservoir still keeps a zero-mass chunk of its element inside. Filling one and selecting again brings a `Contents (1)` row up.
 
 ---
 
@@ -219,17 +226,17 @@ Each test uses the same pattern: **search → pick the row with the listed badge
 
 ---
 
-## 6. Hover tooltip and click filtering
+## 6. Hover tooltip and clicking stay vanilla *(revised in 2.4.0)*
 
-- [ ] **HC-1** Search `Hatch Egg`; hover the egg. Expected: the tooltip lists the egg, and the cell's oxygen/gas block is **not** shown (that element did not match).
-- [ ] **HC-2** With `Hatch Egg` still selected, hover an empty tile or a non-matching object. Expected: no egg entry in the tooltip.
-- [ ] **HC-3** Search `Copper Ore`; hover a copper ore tile. Expected: the cell block appears (the cell's element matched).
-- [ ] **HC-4** Click the egg. Expected: the egg is selected directly, not the gas/other object in its cell.
-- [ ] **HC-5** With `Copper Ore` selected, put an ore chunk on the same cell as a copper ore building (or two matching objects in one cell) and click repeatedly. Expected: the first click picks a match, the next click cycles to the other match.
-- [ ] **HC-6** With a search active, click a non-matching object/cell. Expected: nothing is selected.
-- [ ] **HC-7** Turn the overlay off. Expected: vanilla hover tooltips and clicking work exactly as before.
-- [ ] **HC-8** Search `Sandstone`; hover a cell whose visible natural backwall is sandstone. Expected: the cell stays inspectable because the backwall matched.
-- [ ] **HC-9 Fail if:** non-matching objects still appear in the tooltip, a non-match steals the click, or the overlay-off tooltip is changed.
+The overlay no longer touches the hover tooltip or the select tool: hovering and clicking are exactly the vanilla game's, whatever the search shows. This is also what keeps the mod compatible with tooltip-overhaul mods such as Better Info Cards, which rebuild the tooltip through the game's own drawer.
+
+- [ ] **HC-1** Open the overlay and pin `Copper Ore`; hover a matching ore chunk. Expected: the vanilla tooltip for that cell — element block, contents — identical to what the game shows with the overlay off.
+- [ ] **HC-2** Hover a non-matching thing (an egg in a gas cell, a duplicant, a building). Expected: its vanilla tooltip, nothing hidden and nothing added. A search filters nothing in either direction.
+- [ ] **HC-3** Click a cell holding several things (an egg sitting in a cell that shows a status icon). Expected: the game's own picking and cycling, exactly as with the overlay off; a search never steals or blocks the click.
+- [ ] **HC-4** Click a cell nothing matched. Expected: vanilla selection still selects what the game would.
+- [ ] **HC-5** Turn the overlay off. Expected: unchanged.
+- [ ] **HC-6 Better Info Cards:** install Better Info Cards (`Aze.BetterInfoCards`, a Steam download), pin a result and hover matching tiles, natural backwalls and objects for a minute. Expected: its rebuilt info cards look exactly as they do with the mod alone; **no** exception stack near any hover (`grep -c 'NullReferenceException' ~/.config/unity3d/Klei/*Player.log` stays 0).
+- [ ] **HC Fail if:** hovering, the tooltip or clicking differ from vanilla at all, an info card fails to open, or `Player.log` carries an exception near a hover or click (in particular `NullReferenceException` through `BetterInfoCards` / `InfoCardWidgets`).
 
 ---
 
@@ -241,8 +248,8 @@ Each test uses the same pattern: **search → pick the row with the listed badge
 - [ ] **PL-4 Sections and scroll panes:** select a query that covers several kinds at once (e.g. `Steel`: tiles, debris, buildings, containers). Expected: one section per kind that found something — `Tile areas (N)`, `Backwall areas (N)`, `Debris (N)`, `Building (N)`, `Contents (N)`, `Entities (N)` — always in that order, empty sections skipped. Each section sits in its own scroll pane showing `Maximum Location Rows` rows (5 by default): a longer section scrolls with the mouse wheel over that pane, and scrolling one section never moves the others. A pinned selection that found nothing at all reads `Nothing found in this world`.
 - [ ] **PL-5 Area rows and the expand cap:** a matching tile run is listed as ONE area row showing its bounding box (`X 12-30, Y 44-61`) and its `selected / total` mass and cell-count columns; its triangle unfolds it into one coordinate row per cell (coordinates descend through the area), and folding it back restores the single area row in place. An area with more than 500 cells builds only the first 500 cell rows and then a `… and N more` note, so a huge painted area stays cheap.
 - [ ] **PL-6 Backwall areas:** with a visible matching backwall (e.g. `Sandstone`), a `Backwall areas (N)` section appears, grouped and expandable exactly like tiles.
-- [ ] **PL-7 Name groups:** the `Building (N)`, `Contents (N)` and `Entities (N)` sections merge same-named entries into one group row with a count (`Storage Bin (12)`); its triangle unfolds the group into one coordinate row per instance, each showing its `X, Y`. `Debris` is flat, one row per object, no grouping. Section and group headers carry a triangle that folds the whole section or group away.
-- [ ] **PL-8 Camera pan:** click a tile area row, a cell row, a backwall row, and an item row in turn. Each click moves the camera to that spot and does **not** change the zoom level. Rows standing for exactly one cell or one object (cell, backwall and item rows) also make the game select it and open its info panel; area and group rows only pan.
+- [ ] **PL-7 Name groups:** the `Building (N)`, `Contents (N)` and `Entities (N)` sections merge same-named entries into one group row with a count (`Storage Bin (12)`); **every group starts folded** in every grouped section, and its triangle or a click anywhere on its bar unfolds it into one coordinate row per instance, each showing its `X, Y` — folding it back hides them again. `Debris` is flat, one row per object, no grouping. Section headers carry a triangle that folds the whole section away.
+- [ ] **PL-8 Camera pan:** click a tile area row, a cell row, a backwall row, and an item row in turn. Each click moves the camera to that spot and does **not** change the zoom level. Rows standing for exactly one cell or one object (cell, backwall and item rows) also make the game select it and open its info panel; area rows only pan, and a group row folds or unfolds its instances instead of panning.
 - [ ] **PL-9 Forced pause:** select any row, then immediately check the speed controls — the game is paused. Press the pause hotkey (default space): nothing happens, the game stays paused and the pause button stays lit. Click the pause button, then the play button: also nothing.
 - [ ] **PL-10 Still paused after close:** close the overlay while a result is pinned. Expected: the game is still paused. Press the pause key once: the game resumes at normal speed.
 - [ ] **PL-11 Already paused:** pause the game yourself, then open the overlay and select a row. Close it. Expected: still paused, and one press of the pause key resumes (not two).
@@ -327,7 +334,7 @@ Two buttons above the position list, **Add area** and **Remove area**, arm a box
   - the position list headers, area/coordinate/item rows and the row controls (triangles, check boxes, scroll panes),
   - the **Add area** and **Remove area** button labels and their two tooltips.
   - Note: the `.po` files shipped with this branch predate the position list and the box tool, so they contain none of the new `LOCATION_*` or `AREA_*` strings; regenerate them first (see `translations/README.md`), or these lines will show English by design.
-- [ ] **LOC-2** No raw `STRINGS.` keys, no `{0}` / `{1}` placeholders, no missing-glyph boxes, and no text clipped out of the dropdown or label.
+- [ ] **LOC-2** No raw `STRINGS.` keys, no `{0}` / `{1}` placeholders, no missing-glyph boxes, and no text clipped out of the dropdown or label. Regression: in **Spaced Out**, type `connector`. Expected: **no dropdown at all** in the vanilla game — the Staterpillar Gas and Liquid Connector buildings ship without a name string and are left out rather than shown as `MISSING.STRINGS.BUILDINGS.PREFABS.STATERPILLARGASCONNECTOR.NAME`. Typing `ma` must still list the ordinary `Ma…` rows (`Mafic Rock Stained Glass Tile`, `Magic Feeder`).
 - [ ] **LOC-3** Counts still show the right number in each language (e.g. `Found: 3 critters` translated, with `3` present).
 
 ---
@@ -336,8 +343,9 @@ Two buttons above the position list, **Add area** and **Remove area**, arm a box
 
 - [ ] **LOG-1 Startup:** log contains the mod init, the 64×64 sprite load, the keybind registration, and the overlay/legend setup lines. No exceptions.
 - [ ] **LOG-2 Index at db init:** `SearchIndex: built ... entries: Material=..., Equipment=0, ...`. Expected: Material, Critter, Duplicant, Bionic and the general Artifact row are already non-zero; the world-dependent kinds (Equipment, Industrial, Plant, Seed, Booster, Egg, Food) are `0` until the first overlay open.
-- [ ] **LOG-3 First overlay open:** `SearchIndex: world entries added in <ms>ms, <N> entries total: ...` and `BuildPrefabs: scanned=...` plus `BuildBoosters: UpgradesData=..., added=..., DLC3 subscribed=True`.
+- [ ] **LOG-3 First overlay open:** `SearchIndex: world entries added in <ms>ms, <N> entries total: ...` and `BuildPrefabs: scanned=...` plus `BuildBoosters: UpgradesData=..., added=..., DLC3 subscribed=True`. Expect `BuildBuildings: defs=..., deprecated=..., dlcBlocked=..., badTag=..., noName=0, missingName=..., added=...` too: in **Spaced Out**, `missingName=2` (the two unnamed staterpillar connectors) with `noName=0`; in the base game those two defs count under `dlcBlocked` and `missingName=0`.
 - [ ] **LOG-4 Every search:** `RefreshHighlights: N elements, M entities (select=..., text='...')` — numbers change with the search.
+- [ ] **LOG-4b Tile tint:** a search that matches tiles logs `TileTint: N cells tinted, M tiles rebuilt`, and the first mesh draw after that logs `GetCellColour diag: first tinted tile cell C`. Fail if the first line never appears for a tile search that does find tiles (the snapshot is not seeing them), or if the second never appears once a tinted tile is on screen (the mesh hook is not running).
 - [ ] **LOG-5 Stacked counts:** when units differ from objects, `Count summary: <kind> = <units> units across <objects> objects` is logged.
 - [ ] **LOG-6 Errors:** no `Exception`, `NullReferenceException`, `MissingMethodException`, or Harmony patch failure lines anywhere.
 - [ ] **PERF-1** First overlay open after loading a save finishes quickly (well under a second on a normal PC). Opening it again after that is instant.
@@ -353,9 +361,11 @@ Two buttons above the position list, **Add area** and **Remove area**, arm a box
 - Duplicants are matched by **model**, not by the player-given name. `Standard Duplicant` and `Bionic Duplicant` are exact complements.
 - Worn equipment highlights the **wearer**; items inside storage highlight the **container**, because the stored item is not rendered.
 - Materials show **mass only**; there is no material count line.
+- Built **tiles** are drawn as a mesh the cell overlay cannot paint over, so a matching tile — and the water, gas or other element sealed inside a Mesh Tile or a Gas Permeable Membrane — is tinted on that mesh instead. The tint is a blend that keeps the tile's texture readable, so it is lighter than the flat colour of a loose cell, and vanilla hover/selection shading still wins while the mouse is on the tile.
 - Edible seeds (e.g. `Sleet Wheat Grain`) stay under **Food**; only non-food `PlantableSeed` prefabs are under **Seed**.
 - The general `Artifact` row exists even in games without artifacts; it simply highlights nothing.
 - Some DLC-gated rows (e.g. `Bionic Duplicant`) can appear in a save where that content is unavailable; they highlight nothing.
+- A few building definitions ship without a name string at all (the staterpillar gas and liquid connectors). They have **no dropdown row**: there is no name to search by, and the game would show them under its own `MISSING.` placeholder.
 - The overlay legend keeps the vanilla colour rows; the search box, mass/count label, dropdown and position list are added above them.
 - The dropdown highlight starts on no row after every keystroke; the first `Up`/`Down` steps onto the first row, and both ends wrap. Hovering a row moves the same highlight, and it stays on that row after the pointer leaves.
 - With more rows than fit in the legend panel (at high caps — e.g. `e` returns the full `Maximum Search Results` of 50), the keyboard highlight can step below the visible area; the list does not auto-scroll to follow it yet.
@@ -378,6 +388,7 @@ Two buttons above the position list, **Add area** and **Remove area**, arm a box
 - The colony **stays paused** after the overlay closes. If it was already paused before the result was pinned, that earlier pause is part of the same count and still needs its one press to release.
 - Areas are **8-connected**: cells that only touch at a corner belong to the same area. An area row shows the centre of its bounding box, which need not be a matching cell itself.
 - Artifacts cannot be spawned with the sandbox Spawn tool.
+- With **Better Info Cards** (or any other mod that rebuilds the hover tooltip) installed, this mod leaves the drawer exactly as the vanilla game draws it, so those mods behave just as they do without this mod.
 - Debug logging is off by default and is very verbose when on.
 
 ---

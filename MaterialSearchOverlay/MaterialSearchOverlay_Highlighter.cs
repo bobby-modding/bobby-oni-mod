@@ -1,3 +1,4 @@
+using PeterHan.PLib.Core;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -326,8 +327,10 @@ namespace BobbyModding.MaterialSearchOverlay {
             // Ordered most specific first. Add() keeps the first colour written for a given
             // entity, so the specific collectors get to claim their entities before the
             // generic prefab scans at the end.
-            if (matches.Elements.Count > 0)
+            if (matches.Elements.Count > 0) {
                 CollectElementEntities(matches, targets, colors);
+                CollectStoredElements(matches, targets, colors);
+            }
             if (matches.HasPrefabMatches) {
                 CollectArtifacts(matches, targets, colors);
                 CollectPlantsAndFood(matches, targets, colors);
@@ -480,6 +483,61 @@ namespace BobbyModding.MaterialSearchOverlay {
                     swatch: MaterialSearchOverlay.ElementSwatchFor(pe.ElementID),
                     source: HighlightSource.Building);
             }
+        }
+
+        /// <summary>
+        /// Buildings that hold an element the search named, e.g. a Liquid Reservoir full of
+        /// water or a Lavatory holding polluted water. A stored liquid is despawned inside its
+        /// storage: the chunk sits in the building's <c>IStorage</c> and in neither the pickupable
+        /// nor the building list, so <see cref="CollectElementEntities"/> never saw it and the
+        /// legend reported the reservoir's mass with nothing on screen lighting up to show where
+        /// that water was.
+        /// <para>
+        /// Highlighted only, and coloured with the element rather than with the building kind:
+        /// the row is about the contents, so it wears the element's colour, and the count an
+        /// element search reports stays a count of cells rather than growing by one per
+        /// container.
+        /// </para>
+        /// <para>
+        /// A building that is itself made of the element keeps its own row: this runs after
+        /// <see cref="CollectElementEntities"/>, and <see cref="Add"/> lets the first writer
+        /// keep a GameObject's kind, source and colour.
+        /// </para>
+        /// <para>
+        /// Empty containers are skipped. An emptied reservoir still holds a zero mass chunk of
+        /// its element, and lighting that up would draw a Contents row for water that is not
+        /// there, with a mass of nothing to go with it.
+        /// </para>
+        /// </summary>
+        private static void CollectStoredElements(SearchMatches matches,
+                List<KMonoBehaviour> targets, Dictionary<GameObject, Color> colors) {
+            var buildings = Components.BuildingCompletes.Items;
+            var lit = 0;
+            for (int i = 0; i < buildings.Count; i++) {
+                var building = buildings[i];
+                if (building == null || !IsRevealed(building))
+                    continue;
+                if (!(building.GetComponent<IStorage>() is IStorage storage))
+                    continue;
+                var items = storage.GetItems();
+                if (items == null)
+                    continue;
+                for (int j = 0; j < items.Count; j++) {
+                    var item = items[j];
+                    if (item == null)
+                        continue;
+                    var pe = item.GetComponent<PrimaryElement>();
+                    if (pe == null || pe.Mass <= 0f || !matches.Elements.Contains(pe.ElementID))
+                        continue;
+                    Add(TargetKind.Material, building, targets, colors, count: false,
+                        swatch: MaterialSearchOverlay.ElementSwatchFor(pe.ElementID),
+                        source: HighlightSource.Container);
+                    lit++;
+                    break;
+                }
+            }
+            Log.Debug("StoredElements: {0} containers hold the {1} searched element(s)".F(lit,
+                matches.Elements.Count));
         }
 
         /// <summary>

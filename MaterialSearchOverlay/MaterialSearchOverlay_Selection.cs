@@ -41,13 +41,16 @@ namespace BobbyModding.MaterialSearchOverlay {
 
         /// <summary>
         /// Publishes the current selection and repaints the overlay. Any null mask or a null
-        /// <paramref name="hidden"/> set means that part is unfiltered.
+        /// <paramref name="hidden"/> set means that part is unfiltered. The tile tint is
+        /// rebuilt first: it is baked into the tile meshes rather than painted by the cell
+        /// plane, so it does not follow a ForceOverlayUpdate on its own.
         /// </summary>
         internal static void Apply(bool[] tiles, bool[] backwalls,
                 HashSet<GameObject> hidden) {
             tileMask = tiles;
             backwallMask = backwalls;
             hiddenTargets = hidden;
+            TileTint.Refresh();
             Repaint();
         }
 
@@ -59,6 +62,7 @@ namespace BobbyModding.MaterialSearchOverlay {
             tileMask = null;
             backwallMask = null;
             hiddenTargets = null;
+            TileTint.Refresh();
             Repaint();
         }
 

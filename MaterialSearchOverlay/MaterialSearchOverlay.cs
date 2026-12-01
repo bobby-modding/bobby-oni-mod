@@ -63,13 +63,6 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// </summary>
         internal static SimHashes[] BackwallSnapshot => backwallMatches;
 
-        /// <summary>
-        /// The last hover diagnostic line written. The hover card asks its filter questions
-        /// every frame, so the line is only written again when it actually changes.
-        /// Diagnostics only; safe to delete together with <see cref="LogHoverCell"/>.
-        /// </summary>
-        private static string hoverDiag;
-
         private static readonly Dictionary<SimHashes, float> BackwallMasses =
             new Dictionary<SimHashes, float>();
 
@@ -102,6 +95,17 @@ namespace BobbyModding.MaterialSearchOverlay {
         private readonly List<GameObject> deadColorKeys = new List<GameObject>();
 
         private readonly OverlayModes.ColorHighlightCondition[] highlightConditions;
+
+        /// <summary>
+        /// How often the tile tint snapshot is rebuilt while the overlay is open. A tile can be
+        /// built, deconstructed, have its element swapped by the sim or be repainted by the row
+        /// check boxes without any of the snapshot's own entry points firing, and the walk over
+        /// the building list is short enough to repeat a few times a second. Unscaled, because
+        /// a pinned result keeps the simulation paused while the player pans around.
+        /// </summary>
+        private const float TILE_REFRESH_INTERVAL = 0.25f;
+
+        private float nextTileRefresh;
 
         public MaterialSearchOverlay() {
             cameraLayerMask = LayerMask.GetMask("MaskedOverlay", "MaskedOverlayBG");
@@ -161,26 +165,6 @@ namespace BobbyModding.MaterialSearchOverlay {
         }
 
         /// <summary>
-        /// True while a search has resolved to something. The hover tooltip filter is a no-op
-        /// otherwise, so opening the overlay with an empty search leaves the vanilla tooltip
-        /// exactly as it was.
-        /// </summary>
-        internal bool HoverFilterActive => Matches != null && !Matches.IsEmpty;
-
-        /// <summary>
-        /// Whether a hovered object keeps its entry in the tooltip. Only the things the search
-        /// matched: <see cref="targetColors"/> is the same set the overlay lights up, so what
-        /// glows is exactly what the tooltip lists. A container lit up because of what it holds
-        /// is in that set too (the highlighter adds the building rather than the stored item),
-        /// so the bin still explains itself.
-        /// </summary>
-        internal bool ShouldShowHoverEntry(KSelectable selectable) {
-            if (!HoverFilterActive || selectable == null)
-                return true;
-            return targetColors.ContainsKey(selectable.gameObject);
-        }
-
-        /// <summary>
         /// The colour the overlay paints one highlighted entity in. The position list uses it
         /// for its row swatch, so a row and the thing it points at on the map always agree.
         /// False when the object is not in the current highlight set.
@@ -188,112 +172,6 @@ namespace BobbyModding.MaterialSearchOverlay {
         internal bool TryGetTargetColor(GameObject go, out Color color) {
             color = Color.white;
             return go != null && targetColors.TryGetValue(go, out color);
-        }
-
-        /// <summary>
-        /// The cell the mouse is over right now, or -1 when it cannot be resolved (no camera,
-        /// cursor outside the grid). Main thread only: it reads the live mouse position.
-        /// </summary>
-        internal static int HoveredCell() {
-            var camera = Camera.main;
-            if (camera == null)
-                return -1;
-            int cell = Grid.PosToCell(camera.ScreenToWorldPoint(KInputManager.GetMousePos()));
-            return Grid.IsValidCell(cell) ? cell : -1;
-        }
-
-        /// <summary>
-        /// Whether the natural element of a cell matched the pinned search, the rule for the
-        /// game's own tile proxy: it follows only what it stands for, so a matching tile no
-        /// longer makes the backwall behind it clickable as well. An unreadable cell keeps the
-        /// proxy - the rule must not hide what it cannot read.
-        /// </summary>
-        internal static bool TileMatchedAtCell(int cell) {
-            if (cell < 0)
-                return true;
-            var matches = Instance?.Matches;
-            if (matches == null)
-                return true;
-            var element = Grid.Element[cell];
-            return element != null && matches.Elements.Contains(element.id);
-        }
-
-        /// <summary>
-        /// Whether the cell's natural backwall matched the pinned search, the rule for the
-        /// game's own backwall proxy. Unlike the tile rule this one gives up on an unreadable
-        /// cell: there is no backwall to select there, so nothing argues for keeping it.
-        /// </summary>
-        internal static bool BackwallMatchedAtCell(int cell) {
-            return HasMatchingBackwall(cell);
-        }
-
-        /// <summary>
-        /// Whether the cell's element half is switched on for the tooltip: the natural element
-        /// matched the search and its row in the position list is still checked. A null mask
-        /// means the search was never trimmed by the list, so a match stands on its own.
-        /// </summary>
-        internal static bool TileSelectedAtCell(int cell) {
-            return TileMatchedAtCell(cell) && LocationSelection.IsTileVisible(cell);
-        }
-
-        /// <summary>
-        /// Whether the cell's natural backwall half is switched on for the tooltip: the backwall
-        /// matched and its row in the position list is still checked.
-        /// </summary>
-        internal static bool BackwallSelectedAtCell(int cell) {
-            return BackwallMatchedAtCell(cell) && LocationSelection.IsBackwallVisible(cell);
-        }
-
-        /// <summary>
-        /// Whether the per cell element block belongs in the tooltip at all, asked by the game
-        /// through the hover card's overlay filter map. Only when one of the cell's two halves
-        /// is switched on for the tooltip: the tile rule is <see cref="TileSelectedAtCell"/> and
-        /// the backwall rule is <see cref="BackwallSelectedAtCell"/>, so searching for a
-        /// creature no longer explains the cell it is sitting in, and unchecking a half in the
-        /// position list hides it from the tooltip as well as from the map. Inside the block the
-        /// two halves then each get their own hiding, by the drawer patches. Main thread only:
-        /// it reads the live mouse cell.
-        /// </summary>
-        internal static bool ShouldShowHoverCell() {
-            var overlay = Instance;
-            if (overlay == null || !overlay.HoverFilterActive)
-                return true;
-            int cell = HoveredCell();
-            LogHoverCell(cell);
-            return TileSelectedAtCell(cell) || BackwallSelectedAtCell(cell);
-        }
-
-        /// <summary>
-        /// Writes one line describing what the hover, click and panel code see at a cell: its
-        /// coordinates, the element in front of it, the natural backwall behind it, whether
-        /// each of the two halves matched the pinned search and whether its row in the
-        /// position list is still checked, and what the filters make of that. Only the change
-        /// is written, because the hover card asks its filter questions every frame.
-        /// Diagnostics only.
-        /// </summary>
-        internal static void LogHoverCell(int cell) {
-            string line;
-            if (!Grid.IsValidCell(cell)) {
-                line = "Hover diag: no valid cell under the mouse";
-            } else {
-                var coords = Grid.CellToXY(cell);
-                var tile = Grid.Element[cell];
-                var backwall = BackwallManager.HasBackwall(cell) ?
-                    BackwallManager.At(cell).Element : null;
-                bool tileMatched = TileMatchedAtCell(cell);
-                bool tileKept = TileSelectedAtCell(cell);
-                bool backwallMatched = BackwallMatchedAtCell(cell);
-                bool backwallKept = BackwallSelectedAtCell(cell);
-                line = "Hover diag: cell={0} ({1},{2}) tile={3} matched={4} kept={5} | ".
-                    F(cell, coords.x, coords.y, ElementName(tile), tileMatched, tileKept) +
-                    "backwall={0} matched={1} kept={2} | showCell={3}".F(
-                        backwall == null ? "none" : ElementName(backwall),
-                        backwallMatched, backwallKept, tileKept || backwallKept);
-            }
-            if (line != hoverDiag) {
-                hoverDiag = line;
-                Log.Debug(line);
-            }
         }
 
         /// <summary>
@@ -444,6 +322,9 @@ namespace BobbyModding.MaterialSearchOverlay {
             SelectedEntry = null;
             SearchText = null;
             RefreshBackwallData(null);
+            // Hands the tile meshes back in their own colours; without this the last search's
+            // tint would stay baked into the generated meshes after the overlay is gone.
+            TileTint.Clear();
             // A row click may have left the game selecting one of our targets and its
             // info panel open; switching the overlay off closes that panel, while a
             // selection the player made themselves is left alone.
@@ -491,6 +372,9 @@ namespace BobbyModding.MaterialSearchOverlay {
             SearchHighlighter.Reset(layerTargets, targetColors);
             RefreshBackwallData(Matches.Elements);
             SearchHighlighter.Collect(Matches, layerTargets, targetColors);
+            // After the collect, so the tile meshes can take the colour of a tile building that
+            // matched on its own name or on its construction material.
+            TileTint.Refresh();
             Log.Debug("RefreshHighlights: {0} elements, {1} entities (select={2}, text='{3}')".
                 F(Matches.Elements.Count, layerTargets.Count,
                     SelectedEntry?.DisplayName ?? "none", SearchText ?? "null"));
@@ -531,6 +415,12 @@ namespace BobbyModding.MaterialSearchOverlay {
             // the pause has to be held for as long as the overlay is open, not only while
             // there are highlights to draw.
             ForcedPause.Guard();
+            // Before the early returns below: an empty search still has to clear the tiles a
+            // previous one tinted, and the tint is drawn whether or not there are entities.
+            if (Time.unscaledTime >= nextTileRefresh) {
+                nextTileRefresh = Time.unscaledTime + TILE_REFRESH_INTERVAL;
+                TileTint.Refresh();
+            }
             if (Matches == null || Matches.IsEmpty)
                 return;
             if (layerTargets.Count == 0)
@@ -553,8 +443,14 @@ namespace BobbyModding.MaterialSearchOverlay {
             return new List<LegendEntry>();
         }
 
+        /// <summary>
+        /// Reuses the base game's Material (TileMode) overlay switch sound. The FMOD event is
+        /// named "SuitRequired" despite the overlay it belongs to; there is no "Material" event,
+        /// so returning that name made OverlayScreen.UpdateOverlaySounds resolve to null and
+        /// play nothing when this overlay opened.
+        /// </summary>
         public override string GetSoundName() {
-            return "Material";
+            return "SuitRequired";
         }
 
         public override HashedString ViewMode() {

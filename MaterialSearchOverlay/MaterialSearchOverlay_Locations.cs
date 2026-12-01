@@ -359,9 +359,18 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// highlighter's own prefab matching, including the two kinds that are not reached
         /// through <see cref="SearchMatches.PrefabKind"/>: boosters, which match by tag set,
         /// and artifacts, which have no tag of their own.
+        /// <para>
+        /// Elements are the exception: a stored liquid or bulk material has no prefab of its
+        /// own to look up, so it is matched by the element it is made of, the same test the
+        /// highlighter used to decide that the building holding it was worth lighting up.
+        /// </para>
         /// </summary>
         private static bool StoredKindMatches(GameObject item, TargetKind kind,
                 SearchMatches matches) {
+            if (kind == TargetKind.Material) {
+                var pe = item.GetComponent<PrimaryElement>();
+                return pe != null && pe.Mass > 0f && matches.Elements.Contains(pe.ElementID);
+            }
             var kPrefabID = item.GetComponent<KPrefabID>();
             if (kPrefabID == null)
                 return false;

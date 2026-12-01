@@ -120,7 +120,11 @@ namespace BobbyModding.MaterialSearchOverlay {
         private static readonly HashSet<MatchLocation> expandedAreas =
             new HashSet<MatchLocation>();
 
-        /// <summary>Groups the player has folded away. Groups start expanded.</summary>
+        /// <summary>
+        /// Groups the player has folded away. A fresh list starts with every group folded, like
+        /// every section, so the list opens as a table of names and counts and the player only
+        /// unfolds the group they actually want to look at.
+        /// </summary>
         private static readonly HashSet<string> collapsedGroups = new HashSet<string>();
 
         /// <summary>
@@ -138,6 +142,20 @@ namespace BobbyModding.MaterialSearchOverlay {
             foreach (MatchLocationSource source in
                     System.Enum.GetValues(typeof(MatchLocationSource)))
                 collapsedSections.Add(source);
+        }
+
+        /// <summary>
+        /// Folds every group of the current build, which is where every fresh list starts. The
+        /// keys only exist once the sections are built, so this runs just after them; an
+        /// unfolded group is one the player opened, and opening one is what takes its key away.
+        /// </summary>
+        private static void CollapseAllGroups() {
+            collapsedGroups.Clear();
+            for (int i = 0; i < sections.Count; i++) {
+                var section = sections[i];
+                for (int j = 0; j < section.Groups.Count; j++)
+                    collapsedGroups.Add(section.Groups[j].Key);
+            }
         }
 
         /// <summary>Check boxes currently on screen, so a tick can repaint without a rebuild.</summary>
@@ -262,6 +280,9 @@ namespace BobbyModding.MaterialSearchOverlay {
                 }
             }
             BuildSections();
+            // A fresh list opens folded at every level: sections and the groups inside them,
+            // so the first thing the player sees is one line per section and one per name.
+            CollapseAllGroups();
             BuildCellIndex();
             RecalculateSelectedTotals();
             AreaDragBar.SetVisible(HasPinnedResult);
@@ -628,7 +649,11 @@ namespace BobbyModding.MaterialSearchOverlay {
             }
         }
 
-        /// <summary>One named group, e.g. "Mesh Tile (12)", which expands to its instances.</summary>
+        /// <summary>
+        /// One named group, e.g. "Mesh Tile (12)". It starts folded and its whole bar unfolds
+        /// or folds it, which is what a section header does for the section: a group has no one
+        /// cell to pan to, and its instances are already one row each.
+        /// </summary>
         private static void AddGroupRow(LocationGroup group, Transform parent) {
             bool isExpanded = !collapsedGroups.Contains(group.Key);
             var row = NewPlainRow(parent, "Group", ROW_HEIGHT, ROW_COLOR, 1);
@@ -643,8 +668,10 @@ namespace BobbyModding.MaterialSearchOverlay {
             AddCountColumn(row, ROW_HEIGHT, LABEL_COLOR, () => group.SelectedCount,
                 () => group.Items.Count, () => ToggleGroup(group.Key));
             AddTailSpacer(row, ROW_HEIGHT);
-            if (group.Items.Count > 0)
-                AddClick(row, group.Items[0].Cell);
+            // Not a pan: a group stands for as many objects as it names, so it has no one cell
+            // worth moving the camera to. Its bar unfolds the instances instead, matching the
+            // arrow and its own two value columns.
+            AddRowClick(row, () => ToggleGroup(group.Key));
         }
 
         /// <summary>One matched object: where it stands and what it weighs.</summary>
@@ -1494,7 +1521,10 @@ namespace BobbyModding.MaterialSearchOverlay {
             return image;
         }
 
-        /// <summary>A click on the row pans to its cell. Headers and notes never get one.</summary>
+        /// <summary>
+        /// A click on the row pans to the cell it stands for. Rows that stand for no one cell -
+        /// headers, notes and the named group rows - never get one.
+        /// </summary>
         private static void AddClick(GameObject row, int cell) {
             var handler = row.GetComponent<LocationRowEvents>();
             if (handler == null)
@@ -1506,10 +1536,11 @@ namespace BobbyModding.MaterialSearchOverlay {
         }
 
         /// <summary>
-        /// A click anywhere on the row runs the action. Used by rows with no cell of their
-        /// own to pan to, such as a section header, whose whole bar folds the section. The
-        /// little triangle and the check box are separate buttons on top of the bar, so
-        /// their own clicks stop there instead of reaching the bar underneath.
+        /// A click anywhere on the row runs the action. Used by rows that stand for a set of
+        /// things rather than one of them - a section header, whose whole bar folds the section,
+        /// and a named group row, whose bar unfolds the instances under it. The little triangle
+        /// and the check box are separate buttons on top of the bar, so their own clicks stop
+        /// there instead of reaching the bar underneath.
         /// </summary>
         private static void AddRowClick(GameObject row, System.Action onClick) {
             var handler = row.GetComponent<LocationRowEvents>();
@@ -1521,8 +1552,8 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// <summary>
         /// A row standing for exactly one cell: the click pans and also makes the game select
         /// that cell, which opens the game's own panel for it and lets its actions work on
-        /// the real cell. A row standing for an area or a group has no one thing to select,
-        /// so those only pan.
+        /// the real cell. A row standing for an area has no one thing to select, so those only
+        /// pan, and a group row has no cell at all and folds instead.
         /// <param name="source">Whether the cell is a tile or a natural backwall, which picks
         /// the kind of cell proxy the game selects through.</param>
         /// </summary>

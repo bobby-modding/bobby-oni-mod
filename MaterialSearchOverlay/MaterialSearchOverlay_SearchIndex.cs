@@ -80,6 +80,16 @@ namespace BobbyModding.MaterialSearchOverlay {
                 return string.Empty;
             return STRINGS.UI.StripLinkFormatting(name).Trim();
         }
+
+        /// <summary>
+        /// Whether a name is the placeholder the game hands out when a prefab has no name
+        /// string registered. STRINGS.GetInvalidString() returns "MISSING." followed by the
+        /// key that was looked up, so a def with no registered name yields a display name
+        /// like MISSING.STRINGS.BUILDINGS.PREFABS.STATERPILLARGASCONNECTOR.NAME.
+        /// </summary>
+        internal static bool IsMissingName(string name) {
+            return name != null && name.StartsWith("MISSING.");
+        }
     }
 
     /// <summary>
@@ -310,10 +320,12 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// Adds an entry unless an identical (kind, name) pair is already indexed. Names are
         /// deduplicated per kind because the same display name routinely maps to several
         /// prefabs (every basic fabric variant, every plant stage of a species).
+        /// Prefabs whose name string the game never registered (STRINGS hands back its
+        /// MISSING. placeholder) are left out rather than shown under that placeholder.
         /// </summary>
         private static SearchEntry Add(TargetKind kind, string displayName, string key) {
             string name = SearchEntry.Clean(displayName);
-            if (string.IsNullOrEmpty(name))
+            if (string.IsNullOrEmpty(name) || SearchEntry.IsMissingName(name))
                 return null;
             if (!seen.TryGetValue(kind, out var keys)) {
                 keys = new HashSet<string>(StringComparer.Ordinal);
@@ -433,14 +445,16 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// are exactly the buildings the build menu offers, they carry the name that menu
         /// shows, and their prefab id is what a placed building reports as its own tag. Modded
         /// buildings register a definition too, so they come along. Tiles are buildings as
-        /// well and are indexed the same way, under the one name the game gives them.
+        /// well and are indexed the same way, under the one name the game gives them. A
+        /// definition the game has no name string for is left out: it has no name a searcher
+        /// could type, so there is nothing for it to be found by.
         /// </para>
         /// </summary>
         private static void BuildBuildings() {
             var defs = Assets.BuildingDefs;
             if (defs == null)
                 return;
-            int scanned = 0, deprecated = 0, dlcBlocked = 0, badTag = 0, noName = 0;
+            int scanned = 0, deprecated = 0, dlcBlocked = 0, badTag = 0, noName = 0, missingName = 0;
             int added = 0;
             for (int i = 0; i < defs.Count; i++) {
                 var def = defs[i];
@@ -470,6 +484,15 @@ namespace BobbyModding.MaterialSearchOverlay {
                     noName++;
                     continue;
                 }
+
+                // STRINGS hands back its MISSING. placeholder for the few definitions that
+                // ship without a name string (the staterpillar gas and liquid connectors), and
+                // the game renders those rows with the placeholder too. Indexing them here would
+                // offer a row that no in-game building name can ever match, so leave them out.
+                if (SearchEntry.IsMissingName(name)) {
+                    missingName++;
+                    continue;
+                }
                 // Deduplicated on the prefab tag: several definitions can share one display
                 // name, and one placed building is one row whatever its definition says.
                 var entry = Add(TargetKind.Building, name, tag.ToString());
@@ -479,8 +502,8 @@ namespace BobbyModding.MaterialSearchOverlay {
                 }
             }
             Log.Debug(("BuildBuildings: defs={0}, deprecated={1}, dlcBlocked={2}, " +
-                "badTag={3}, noName={4}, added={5}").F(scanned, deprecated, dlcBlocked,
-                    badTag, noName, added));
+                "badTag={3}, noName={4}, missingName={5}, added={6}").F(scanned, deprecated, dlcBlocked,
+                    badTag, noName, missingName, added));
         }
 
         private static void BuildFoods() {

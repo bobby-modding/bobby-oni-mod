@@ -6,7 +6,7 @@
     <RootNamespace>MaterialSearchOverlay</RootNamespace>
     <AssemblyName>MaterialSearchOverlay</AssemblyName>
 
-    <Version>2.4.0</Version>
+    <Version>2.5.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
 
@@ -124,7 +124,7 @@
     <ItemGroup>
       <VdfLine Include='"workshopitem"' />
       <VdfLine Include='{' />
-      <VdfLine Include=' "appid" "457140"' /> 
+      <VdfLine Include=' "appid" "457140"' />
       <VdfLine Include=' "publishedfileid" "$(WorkshopId)"' />
       <VdfLine Include=' "contentfolder" "$(DockerContentFolder)"' />
       <VdfLine Include=' "previewfile" "$(DockerPreviewFile)"' />
@@ -136,7 +136,7 @@
     </ItemGroup>
 
     <WriteLinesToFile File="$(VdfFilePath)" Lines="@(VdfLine)" Overwrite="true" />
-    
+
     <Message Importance="High" Text="Generated Docker-ready VDF file for $(ProjectName)" />
   </Target> -->
 
