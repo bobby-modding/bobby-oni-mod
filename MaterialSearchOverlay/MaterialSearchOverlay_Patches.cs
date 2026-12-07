@@ -950,30 +950,51 @@ namespace BobbyModding.MaterialSearchOverlay {
         /// game spells correctly, so leaving those to vanilla keeps its wording, its gamepad
         /// branch and its translated key names, and its default bindings are all single
         /// modifier, so a stock game is shown nothing different.
+        /// <para>
+        /// Both the "no action" check and the binding lookup have to work across game
+        /// updates. <c>Action.NumActions</c> is a const baked into the mod at compile time, so
+        /// a newer game can pass a NumActions the mod does not recognise; <c>PAction.MaxAction</c>
+        /// reads it from the running game's enum instead. And the game's own
+        /// <c>FindEntry</c> asserts on an action with no binding, so the table is searched here.
+        /// </para>
         /// </remarks>
         [HarmonyPatch(typeof(GameUtil), "GetActionString")]
         public static class GameUtil_GetActionString_Patch {
             private static bool missing_names_logged;
 
             internal static void Postfix(Action action, ref string __result) {
-                // Gamepad draws a glyph and NumActions is answered before the game reads
+                // Gamepad draws a glyph and unbound actions are answered before the game reads
                 // anything; both are shapes this has nothing to correct.
-                if (KInputManager.currentControllerIsGamepad || action == Action.NumActions)
+                if (KInputManager.currentControllerIsGamepad || action == PAction.MaxAction)
                     return;
-                // The game's own ActionToBinding reads the same table but throws on an action
-                // that has no entry in it, and a postfix has nothing to catch that at.
-                var binding = GameInputMapping.FindEntry(action);
-                int modifiers = (int)binding.mModifier;
+                var binding = FindBinding(action);
+                if (!binding.HasValue)
+                    return;
+                int modifiers = (int)binding.Value.mModifier;
                 // Zero or one bit set: a shape the game already names.
                 if (modifiers == 0 || (modifiers & (modifiers - 1)) == 0)
                     return;
                 __result = (JoinModifiers(modifiers) + " + " +
-                    GameUtil.GetKeycodeLocalized(binding.mKeyCode)).ToUpper();
+                    GameUtil.GetKeycodeLocalized(binding.Value.mKeyCode)).ToUpper();
                 if (!missing_names_logged) {
                     missing_names_logged = true;
                     Log.Debug("GetActionString: {0} has {1} modifiers and the game named none of them, now {2}".
                         F(action, CountBits(modifiers), __result));
                 }
+            }
+
+            /// <summary>
+            /// Looks up the same table the game does, but returns no binding instead of
+            /// asserting and handing back an unrelated one. Actions without a key can reach
+            /// this postfix from vanilla and from other mods, not just from a stale enum value.
+            /// </summary>
+            private static BindingEntry? FindBinding(Action action) {
+                var bindings = GameInputMapping.KeyBindings;
+                if (bindings != null)
+                    for (int i = 0; i < bindings.Length; i++)
+                        if (bindings[i].mAction == action)
+                            return bindings[i];
+                return null;
             }
 
             /// <summary>
@@ -1011,6 +1032,9 @@ namespace BobbyModding.MaterialSearchOverlay {
         public static class OverlayMenu_InitializeToggles_Patch {
             internal static void Postfix(ICollection<KIconToggleMenu.ToggleInfo> ___overlayToggleInfos) {
                 LocString.CreateLocStringKeys(typeof(MaterialSearchOverlayStrings.UI));
+                // The fallback is the running game's "no action" value, which vanilla and the
+                // GetActionString postfix both leave alone, so an unregistered keybind cannot
+                // assert its way through the overlay button's tooltip here.
                 var action = OpenOverlay?.GetKAction() ?? PAction.MaxAction;
                 Log.Debug("InitializeToggles: action={0}".F(action));
                 var info = CreateOverlayInfo(MaterialSearchOverlayStrings.UI.OVERLAYS.
